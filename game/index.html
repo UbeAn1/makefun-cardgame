@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moonlit Foxfire — a card duel</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+  html,body { height:100%; overflow:hidden; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #2b3a67 0%, #141c38 45%, #0a0f24 100%);
+    color:#f3e9d2;
+  }
+  #stars { position:fixed; inset:0; pointer-events:none; }
+  .star { position:absolute; border-radius:50%; background:#fff8e0; animation: twinkle 3s infinite ease-in-out; }
+  @keyframes twinkle { 0%,100%{opacity:.15} 50%{opacity:.9} }
+  #moon {
+    position:fixed; top:16px; right:248px; width:54px; height:54px; border-radius:50%;
+    background: radial-gradient(circle at 38% 38%, #fffbe8, #f5e3ae 60%, #e8cf8e);
+    box-shadow: 0 0 60px 18px rgba(245,227,174,.35); pointer-events:none;
+  }
+  #app { position:relative; height:100vh; display:flex; flex-direction:column; }
+
+  /* ---------- screens ---------- */
+  .screen { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; z-index:30; }
+  .screen.show { display:flex; }
+  .panel {
+    background: linear-gradient(165deg, rgba(38,48,92,.96), rgba(18,24,52,.97));
+    border:2px solid #c9a45c; border-radius:18px; padding:24px 44px; text-align:center;
+    box-shadow: 0 24px 70px rgba(0,0,0,.65), inset 0 0 0 5px rgba(201,164,92,.15);
+    max-width:680px;
+  }
+  h1.title {
+    font-size:54px; letter-spacing:2px; line-height:1.05;
+    background: linear-gradient(180deg,#fff3cf,#e9b558 55%,#b97e2c);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow: 0 4px 24px rgba(233,181,88,.25);
+  }
+  .subtitle { margin-top:8px; font-style:italic; color:#cdbd93; font-size:18px; }
+  .foxmark { font-size:52px; margin-bottom:2px; filter: drop-shadow(0 6px 14px rgba(255,140,60,.45)); }
+  .rules { text-align:left; margin:22px auto 6px; max-width:520px; font-size:16px; line-height:1.55; color:#e8dcbc; }
+  .rules b { color:#f0c46a; }
+  .btn {
+    margin-top:24px; font-family:inherit; font-size:21px; font-weight:bold; letter-spacing:1px;
+    padding:13px 44px; border-radius:999px; cursor:pointer; color:#2a1c05;
+    background: linear-gradient(180deg,#ffd98a,#e9a83e); border:2px solid #8a5f18;
+    box-shadow: 0 6px 0 #8a5f18, 0 14px 28px rgba(0,0,0,.5); transition: transform .08s, box-shadow .08s;
+  }
+  .btn:hover { transform:translateY(-2px); box-shadow:0 8px 0 #8a5f18, 0 18px 32px rgba(0,0,0,.5); }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #8a5f18; }
+  .endword { font-size:72px; letter-spacing:4px; }
+  .endword.win { background:linear-gradient(180deg,#fff3cf,#e9b558 60%,#b97e2c); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .endword.lose { color:#8fa3c8; }
+  .endstats { margin-top:14px; font-size:18px; color:#d9cba4; line-height:1.6; }
+
+  /* ---------- battlefield ---------- */
+  #field { flex:1; display:flex; flex-direction:column; padding:6px 18px 0; position:relative; z-index:5; }
+  .hero-row { display:flex; align-items:center; gap:16px; min-height:74px; }
+  .hero {
+    display:flex; align-items:center; gap:12px; padding:8px 18px 8px 10px; border-radius:16px;
+    background: linear-gradient(160deg, rgba(52,64,116,.92), rgba(24,32,66,.94));
+    border:2px solid #7d6a3d; box-shadow:0 10px 26px rgba(0,0,0,.5);
+    transition: box-shadow .15s, border-color .15s;
+  }
+  .hero.targetable { border-color:#ffcf6e; box-shadow:0 0 0 3px rgba(255,207,110,.55), 0 0 34px rgba(255,180,60,.55); cursor:pointer; }
+  .hero .portrait { width:52px; height:52px; border-radius:50%; border:3px solid #c9a45c; overflow:hidden; background:#1b2447; flex:none; }
+  .hero .portrait svg { width:100%; height:100%; display:block; }
+  .hero .hname { font-size:20px; font-weight:bold; letter-spacing:.5px; }
+  .hero .htitle { font-size:13px; font-style:italic; color:#bfae85; }
+  .hpbar { width:170px; height:14px; border-radius:8px; background:#10162e; border:1px solid #57491f; overflow:hidden; margin-top:5px; }
+  .hpfill { height:100%; background:linear-gradient(90deg,#e2543e,#f08a4b); transition:width .45s ease; }
+  .hpnum { font-size:15px; font-weight:bold; color:#ffb59d; margin-top:3px; }
+  .energy { display:flex; align-items:center; gap:4px; margin-left:6px; }
+  .orb { width:17px; height:17px; border-radius:50%; border:2px solid #6d5a2a; background:#141b36; }
+  .orb.full { background:radial-gradient(circle at 35% 35%, #bfe9ff, #3d9be9 65%, #1c5f9e); border-color:#9fd4ff; box-shadow:0 0 9px rgba(90,180,255,.8); }
+  .deckinfo { margin-left:auto; text-align:right; font-size:15px; color:#cdbd93; line-height:1.5; }
+  .deckinfo b { color:#f3e9d2; font-size:18px; }
+  #heropower {
+    margin-left:14px; width:68px; height:68px; border-radius:50%; cursor:pointer; flex:none;
+    background:radial-gradient(circle at 38% 32%, #6a4a9e, #37245e 70%);
+    border:3px solid #a887d6; color:#efe6ff; font-family:inherit; text-align:center;
+    box-shadow:0 10px 24px rgba(0,0,0,.55); transition:transform .1s, box-shadow .15s;
+  }
+  #heropower:hover:not(:disabled) { transform:scale(1.06); box-shadow:0 0 26px rgba(168,135,214,.75); }
+  #heropower:disabled { opacity:.45; cursor:default; }
+  #heropower .pw-name { font-size:11px; font-weight:bold; display:block; }
+  #heropower .pw-cost { font-size:17px; font-weight:bold; color:#bfe9ff; display:block; }
+  #heropower .pw-desc { font-size:9.5px; display:block; line-height:1.15; padding:0 7px; }
+
+  .board { flex:1; display:flex; align-items:center; justify-content:center; gap:16px; min-height:148px; }
+  .board .card { width:110px; height:152px; }
+  .board .card .art { height:62px; }
+  .board .card .cname { font-size:13px; min-height:28px; }
+  .board-label { position:absolute; left:26px; font-size:13px; letter-spacing:3px; color:rgba(205,189,147,.55); text-transform:uppercase; }
+  #divider { display:flex; align-items:center; gap:18px; padding:2px 6px; }
+  #divider .line { flex:1; height:2px; background:linear-gradient(90deg,transparent,#c9a45c88,transparent); }
+  #turninfo { font-size:16px; font-style:italic; color:#d9cba4; min-width:210px; text-align:center; }
+  #endturn {
+    font-family:inherit; font-size:18px; font-weight:bold; padding:11px 30px; border-radius:999px; cursor:pointer;
+    color:#2a1c05; background:linear-gradient(180deg,#ffd98a,#e9a83e); border:2px solid #8a5f18;
+    box-shadow:0 5px 0 #8a5f18, 0 12px 24px rgba(0,0,0,.5);
+  }
+  #endturn:disabled { opacity:.4; cursor:default; box-shadow:none; }
+  #endturn.ready { animation:pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100%{box-shadow:0 5px 0 #8a5f18,0 0 0 0 rgba(255,207,110,.7)} 50%{box-shadow:0 5px 0 #8a5f18,0 0 0 13px rgba(255,207,110,0)} }
+
+  /* ---------- cards ---------- */
+  .card {
+    width:128px; height:178px; border-radius:13px; position:relative; flex:none;
+    background:linear-gradient(165deg,#fdf6e0,#f0dfb2 70%,#e3cb92);
+    border:2px solid #8a6d33; color:#33270e;
+    box-shadow:0 12px 26px rgba(0,0,0,.55), inset 0 0 0 3px rgba(255,255,255,.35);
+    transition:transform .14s ease, box-shadow .14s ease;
+  }
+  .card .art { height:82px; margin:7px 7px 0; border-radius:8px; overflow:hidden; border:1px solid #8a6d3388; }
+  .card .art svg { width:100%; height:100%; display:block; }
+  .card .cname { font-size:14.5px; font-weight:bold; text-align:center; padding:5px 4px 0; line-height:1.12; min-height:32px; }
+  .card .ctext { font-size:11.5px; text-align:center; padding:1px 8px; line-height:1.28; color:#55431c; }
+  .card .cost {
+    position:absolute; top:-9px; left:-9px; width:34px; height:34px; border-radius:50%; z-index:3;
+    background:radial-gradient(circle at 35% 32%, #bfe9ff, #2f8fd8 65%, #185a8c);
+    border:2px solid #d9f2ff; color:#fff; font-size:19px; font-weight:bold;
+    display:flex; align-items:center; justify-content:center; text-shadow:0 1px 2px #0008;
+    box-shadow:0 4px 10px rgba(0,0,0,.45);
+  }
+  .card .atk, .card .hp {
+    position:absolute; bottom:-9px; width:34px; height:34px; z-index:3; font-size:19px; font-weight:bold;
+    display:flex; align-items:center; justify-content:center; color:#fff; text-shadow:0 1px 2px #0009;
+    border:2px solid #fff3; box-shadow:0 4px 10px rgba(0,0,0,.45);
+  }
+  .card .atk { left:-9px; border-radius:9px; background:linear-gradient(160deg,#f2b23e,#c97a16); }
+  .card .hp { right:-9px; border-radius:50% 50% 50% 6px; background:linear-gradient(160deg,#e2543e,#a82c18); }
+  .card .hp.hurt { color:#ffe08a; }
+  .card.spell { background:linear-gradient(165deg,#efe6ff,#cdbcf2 70%,#b39be0); border-color:#5d4390; }
+  .card .kw { text-align:center; font-size:10.5px; font-weight:bold; letter-spacing:1.5px; color:#8a5f18; text-transform:uppercase; }
+  .card.spell .kw { color:#5d4390; }
+
+  .minion { cursor:default; }
+  .minion.can-attack { box-shadow:0 0 0 3px rgba(255,207,110,.85), 0 0 30px rgba(255,180,60,.65), 0 12px 26px rgba(0,0,0,.55); cursor:pointer; }
+  .minion.can-attack:hover { transform:translateY(-6px); }
+  .minion.selected { transform:translateY(-12px) scale(1.05); box-shadow:0 0 0 4px #7ee2a8, 0 0 36px rgba(126,226,168,.8), 0 16px 30px rgba(0,0,0,.6); }
+  .minion.targetable { box-shadow:0 0 0 3px rgba(255,110,90,.9), 0 0 30px rgba(255,90,60,.65), 0 12px 26px rgba(0,0,0,.55); cursor:pointer; }
+  .minion.targetable:hover { transform:translateY(-6px); }
+  .minion.sleeping { filter:saturate(.55) brightness(.88); }
+  .minion.frozen::after {
+    content:'❄ FROZEN'; position:absolute; inset:0; border-radius:13px; z-index:4;
+    background:rgba(150,210,255,.42); color:#0d3a5c; font-weight:bold; font-size:15px; letter-spacing:1px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .minion.guard { border-color:#e9b558; box-shadow:0 0 0 3px rgba(201,164,92,.75), 0 12px 26px rgba(0,0,0,.55); }
+  .minion.shake { animation:shake .38s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-7px) rotate(-1.6deg)} 60%{transform:translateX(6px) rotate(1.4deg)} }
+  .minion.dying { animation:die .5s forwards; }
+  @keyframes die { to { opacity:0; transform:translateY(16px) scale(.82) rotate(4deg); } }
+  .floatnum {
+    position:absolute; z-index:40; font-size:30px; font-weight:bold; pointer-events:none;
+    text-shadow:0 2px 6px #000; animation:floatup 1s ease-out forwards;
+  }
+  @keyframes floatup { 0%{opacity:0; transform:translateY(8px) scale(.7)} 18%{opacity:1; transform:translateY(0) scale(1.15)} 100%{opacity:0; transform:translateY(-52px) scale(1)} }
+
+  /* ---------- hand ---------- */
+  #handwrap { height:172px; display:flex; justify-content:center; align-items:flex-end; padding-bottom:24px; position:relative; z-index:6; }
+  #hand { display:flex; justify-content:center; }
+  #hand .card { width:118px; height:158px; margin:0 -13px; transform-origin:50% 120%; cursor:pointer; }
+  #hand .card:hover, #hand .card.focused { transform:translateY(-34px) scale(1.14) rotate(0deg) !important; z-index:20; box-shadow:0 26px 44px rgba(0,0,0,.65); }
+  #hand .card.unaffordable { filter:saturate(.45) brightness(.82); cursor:default; }
+  #hand .card .key {
+    position:absolute; top:-9px; right:-9px; width:24px; height:24px; border-radius:6px; z-index:3;
+    background:#232c52; color:#f3e9d2; border:1px solid #c9a45c; font-size:13px; font-weight:bold;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #hint { position:absolute; bottom:4px; left:20px; font-size:13px; color:rgba(205,189,147,.75); font-style:italic; z-index:6; }
+  #log {
+    position:absolute; left:18px; bottom:186px; width:250px; max-height:118px; overflow:hidden;
+    font-size:13px; line-height:1.45; color:#cdbd93; text-align:left; z-index:4;
+    mask-image:linear-gradient(180deg,transparent,#000 34%);
+  }
+  #banner {
+    position:fixed; top:42%; left:50%; transform:translate(-50%,-50%) scale(.9); z-index:50;
+    font-size:46px; font-weight:bold; letter-spacing:3px; color:#ffe9b0; pointer-events:none; opacity:0;
+    text-shadow:0 4px 26px rgba(0,0,0,.8), 0 0 44px rgba(255,180,60,.5); transition:opacity .25s, transform .25s;
+  }
+  #banner.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  .cardback {
+    width:54px; height:76px; border-radius:9px; flex:none; margin:0 -16px;
+    background:
+      radial-gradient(circle at 50% 42%, #f5e3ae 0 13px, transparent 14px),
+      repeating-linear-gradient(45deg, #2b3a67 0 8px, #232f57 8px 16px);
+    border:2px solid #c9a45c; box-shadow:0 8px 18px rgba(0,0,0,.5);
+  }
+  #enemyhand { display:flex; align-items:center; margin-left:22px; }
+</style>
+</head>
+<body>
+<div id="stars"></div><div id="moon"></div>
+<div id="app">
+  <div id="field">
+    <div class="hero-row" id="enemyrow"></div>
+    <div class="board" id="enemyboard"><span class="board-label">Kage's board</span></div>
+    <div id="divider"><div class="line"></div><div id="turninfo"></div>
+      <button id="endturn">End Turn ⏎</button><div class="line"></div></div>
+    <div class="board" id="playerboard"><span class="board-label">Your board</span></div>
+    <div class="hero-row" id="playerrow"></div>
+  </div>
+  <div id="log"></div>
+  <div id="handwrap"><div id="hand"></div></div>
+  <div id="hint">Click card to play · glowing spirit, then target · 1–7 · E end turn · H power</div>
+
+  <div class="screen" id="titlescreen">
+    <div class="panel">
+      <div class="foxmark">🦊</div>
+      <h1 class="title">Moonlit<br>Foxfire</h1>
+      <div class="subtitle">A card duel beneath the harvest moon</div>
+      <div class="rules">
+        <p>🌕 You are <b>Yuki</b>, keeper of the foxfire shrine. <b>Kage</b>, the shadow fox, has come to steal its light.</p>
+        <p>🃏 Spend <b>energy orbs</b> to summon spirits and cast spells. Energy refills and grows each turn.</p>
+        <p>⚔️ Your spirits attack the turn after they arrive — unless they have <b>Rush</b>. <b>Guard</b> spirits must be attacked first.</p>
+        <p>🏮 Reduce Kage from <b>30 health</b> to zero before he does the same to you.</p>
+      </div>
+      <button class="btn" id="startbtn">Begin the Duel</button>
+    </div>
+  </div>
+
+  <div class="screen" id="endscreen">
+    <div class="panel">
+      <div class="foxmark" id="endicon">🦊</div>
+      <div class="endword" id="endword">VICTORY</div>
+      <div class="subtitle" id="endsub"></div>
+      <div class="endstats" id="endstats"></div>
+      <button class="btn" id="againbtn">Duel Again</button>
+    </div>
+  </div>
+</div>
+<div id="banner"></div>
+<script>
+'use strict';
+/* ============================================================
+   Moonlit Foxfire — an original single-file card duel.
+   No network, no assets: all art is inline SVG drawn by code.
+   ============================================================ */
+
+/* ---------- procedural card art (inline SVG scenes) ---------- */
+let artSeq = 0;
+function art(kind) {
+  const id = 'g' + (artSeq++);
+  const skies = {
+    fox:['#3a2b5e','#c75b39'], tortoise:['#173d3a','#2e7d6b'], crane:['#27436e','#7fb2d9'],
+    sprite:['#1e4620','#69a84f'], wisp:['#2c2150','#7a4a9e'], serpent:['#0f3550','#1f7a8c'],
+    rabbit:['#3d2c63','#a87fc9'], kirin:['#4a2c14','#d98a2b'], guardian:['#5e2b3a','#d97b8c'],
+    cat:['#14142e','#3d3d6e'], bolt:['#3a2b5e','#e07b39'], rain:['#1d3a5e','#4a90c9'],
+    starfall:['#101736','#5e4a9e'], wind:['#274d4a','#7fc9a8'], blessing:['#2c4a1e','#8ac95e'],
+    frost:['#16324e','#7fc4e8'], drum:['#5e1f1f','#c94a3a'], owl:['#33241a','#8a6a42']
+  };
+  const [a,b] = skies[kind] || ['#333','#777'];
+  const moon = `<circle cx="88" cy="20" r="11" fill="#f7e7b8" opacity=".92"/>`;
+  const hills = `<path d="M0 66 Q30 48 58 62 T120 58 V84 H0Z" fill="#000" opacity=".28"/>`;
+  const bodies = {
+    fox:`<path d="M34 58 Q30 34 48 30 L42 16 L56 26 Q72 22 80 34 L94 26 L88 42 Q96 56 84 66 Q60 76 44 68Z" fill="#e07b39"/>
+         <path d="M84 66 Q104 62 106 44 Q114 64 96 74Z" fill="#f2a65a"/><circle cx="66" cy="44" r="3.4" fill="#241408"/>
+         <path d="M50 62 Q62 70 76 64 Q64 76 50 68Z" fill="#fdf0dc"/>`,
+    tortoise:`<ellipse cx="60" cy="58" rx="34" ry="19" fill="#2e7d6b"/><path d="M32 58 a28 17 0 0 1 56 0Z" fill="#3fae8f"/>
+         <path d="M46 44 l12 8 -12 8 -8-8Z M66 44 l12 8 -12 8 -8-8Z" fill="#256b5a"/>
+         <circle cx="98" cy="54" r="8" fill="#57c9a8"/><circle cx="100" cy="52" r="2" fill="#0c2a22"/>`,
+    crane:`<path d="M26 62 Q52 30 84 40 L104 30 L88 48 Q96 66 74 72 Q44 78 26 62Z" fill="#f4f7fa"/>
+         <path d="M40 58 Q58 40 80 46 Q60 62 40 58Z" fill="#c9d8e8"/><circle cx="88" cy="40" r="3" fill="#1c2a3a"/>
+         <path d="M96 34 l14-4 -10 9Z" fill="#e8a83e"/><circle cx="86" cy="33" r="4" fill="#d94a3a"/>`,
+    sprite:`<path d="M60 76 V44" stroke="#3a7a2e" stroke-width="6"/><path d="M60 48 Q34 44 30 20 Q56 24 60 48Z" fill="#69a84f"/>
+         <path d="M60 42 Q86 38 90 14 Q64 18 60 42Z" fill="#8ac95e"/><circle cx="60" cy="34" r="11" fill="#c9e8a8"/>
+         <circle cx="56" cy="33" r="2" fill="#1e3a14"/><circle cx="64" cy="33" r="2" fill="#1e3a14"/>`,
+    wisp:`<path d="M60 12 Q82 38 76 58 Q70 76 60 76 Q50 76 44 58 Q38 38 60 12Z" fill="#b18ae0"/>
+         <path d="M60 30 Q72 46 68 60 Q64 70 60 70 Q56 70 52 60 Q48 46 60 30Z" fill="#e6d4ff"/>
+         <circle cx="54" cy="52" r="2.6" fill="#2c2150"/><circle cx="66" cy="52" r="2.6" fill="#2c2150"/>`,
+    serpent:`<path d="M14 66 Q36 40 58 58 Q78 74 92 48" stroke="#1f9e8c" stroke-width="13" fill="none" stroke-linecap="round"/>
+         <circle cx="96" cy="44" r="11" fill="#27b8a2"/><path d="M104 38 l12-6 -4 12Z" fill="#f2d06b"/>
+         <circle cx="99" cy="42" r="2.6" fill="#062a26"/><path d="M30 52 l-6-12 14 6Z M58 52 l-4-13 13 7Z" fill="#f2d06b"/>`,
+    rabbit:`<ellipse cx="60" cy="60" rx="24" ry="17" fill="#f0e8f7"/><circle cx="82" cy="48" r="13" fill="#f7f2fc"/>
+         <path d="M76 38 Q70 12 80 8 Q88 20 84 38Z M88 38 Q90 12 100 14 Q102 30 94 40Z" fill="#e2d2f2"/>
+         <circle cx="86" cy="46" r="2.4" fill="#33224e"/><circle cx="94" cy="51" r="2" fill="#d97b8c"/>`,
+    kirin:`<path d="M30 70 Q26 44 48 38 L44 22 L58 32 Q76 28 86 40 L100 30 L94 48 Q100 66 84 72Z" fill="#e8a83e"/>
+         <path d="M48 38 Q40 18 52 8 Q56 24 58 34Z" fill="#c94a3a"/><circle cx="70" cy="46" r="3.2" fill="#2a1804"/>
+         <path d="M34 70 q-10 4-14-6 q10-2 14 6Z" fill="#c94a3a"/>`,
+    guardian:`<path d="M60 78 V40" stroke="#5e3a2b" stroke-width="9"/><circle cx="44" cy="32" r="19" fill="#e89ab0"/>
+         <circle cx="72" cy="26" r="21" fill="#f2b3c4"/><circle cx="60" cy="44" r="17" fill="#d97b8c"/>
+         <circle cx="52" cy="30" r="3" fill="#fff0f4"/><circle cx="74" cy="22" r="3" fill="#fff0f4"/>`,
+    cat:`<ellipse cx="60" cy="62" rx="26" ry="16" fill="#23234a"/><circle cx="84" cy="48" r="14" fill="#2c2c5e"/>
+         <path d="M74 40 L70 24 L84 34Z M92 38 L96 22 L100 38Z" fill="#2c2c5e"/>
+         <circle cx="80" cy="47" r="2.6" fill="#f2d06b"/><circle cx="90" cy="47" r="2.6" fill="#f2d06b"/>
+         <path d="M36 62 Q18 58 16 42" stroke="#2c2c5e" stroke-width="7" fill="none" stroke-linecap="round"/>`,
+    bolt:`<path d="M64 6 L34 48 H56 L46 78 L88 34 H64Z" fill="#ffd98a" stroke="#e07b39" stroke-width="3"/>
+         <circle cx="30" cy="66" r="5" fill="#ff9a4d"/><circle cx="94" cy="62" r="4" fill="#ff9a4d"/>`,
+    rain:`<ellipse cx="60" cy="30" rx="34" ry="15" fill="#dbe9f7"/><path d="M38 52 l-5 14 M60 54 l-5 14 M82 52 l-5 14" stroke="#7fc4e8" stroke-width="5" stroke-linecap="round"/>`,
+    starfall:`<path d="M24 14 L52 52 M52 8 L78 44 M84 16 L102 44" stroke="#ffe9b0" stroke-width="4" stroke-linecap="round"/>
+         <circle cx="56" cy="58" r="6" fill="#ffd98a"/><circle cx="82" cy="50" r="5" fill="#ffd98a"/><circle cx="106" cy="50" r="4" fill="#ffd98a"/>`,
+    wind:`<path d="M16 34 Q60 18 92 32 Q104 38 96 48 Q88 56 80 48 M14 56 Q52 44 84 54" stroke="#c9f2dc" stroke-width="6" fill="none" stroke-linecap="round"/>`,
+    blessing:`<path d="M60 76 V40" stroke="#3a7a2e" stroke-width="7"/><path d="M60 44 Q32 42 26 16 Q54 18 60 44Z" fill="#69a84f"/>
+         <path d="M60 38 Q88 36 94 10 Q66 12 60 38Z" fill="#8ac95e"/><circle cx="60" cy="30" r="7" fill="#ffe9b0"/>`,
+    frost:`<path d="M60 12 V72 M30 28 L90 58 M90 28 L30 58" stroke="#bfe9ff" stroke-width="6" stroke-linecap="round"/>
+         <circle cx="60" cy="42" r="8" fill="#e6f6ff"/>`,
+    drum:`<ellipse cx="60" cy="34" rx="36" ry="13" fill="#f0dfb2"/><path d="M24 34 V62 Q60 76 96 62 V34 Q60 48 24 34Z" fill="#c94a3a"/>
+         <path d="M34 12 L52 30 M88 10 L70 30" stroke="#8a5f18" stroke-width="6" stroke-linecap="round"/>`,
+    owl:`<ellipse cx="60" cy="50" rx="25" ry="30" fill="#8a6a42"/><circle cx="50" cy="42" r="10" fill="#f0dfb2"/><circle cx="70" cy="42" r="10" fill="#f0dfb2"/>
+         <circle cx="50" cy="42" r="4" fill="#241408"/><circle cx="70" cy="42" r="4" fill="#241408"/>
+         <path d="M56 52 L64 52 L60 59Z" fill="#e8a83e"/>`
+  };
+  return `<svg viewBox="0 0 120 84" preserveAspectRatio="xMidYMid slice">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
+    <rect width="120" height="84" fill="url(#${id})"/>${moon}${hills}${bodies[kind]||''}</svg>`;
+}
+function portrait(who) {
+  if (who === 'yuki') return `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#2b3a67"/>
+    <circle cx="78" cy="20" r="11" fill="#f7e7b8"/>
+    <path d="M28 92 Q26 52 44 44 L38 26 L52 38 Q68 34 76 46 L88 36 L82 54 Q88 78 74 92Z" fill="#e07b39"/>
+    <circle cx="58" cy="58" r="4" fill="#241408"/><path d="M42 80 Q54 90 70 82 Q58 96 42 88Z" fill="#fdf0dc"/></svg>`;
+  return `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#14142e"/>
+    <path d="M24 94 Q20 50 40 42 L34 20 L50 34 Q68 30 78 44 L92 32 L84 52 Q90 80 74 94Z" fill="#2c2c5e"/>
+    <circle cx="52" cy="56" r="4" fill="#f2d06b"/><circle cx="70" cy="56" r="4" fill="#f2d06b"/>
+    <path d="M46 76 Q60 84 74 76" stroke="#8fa3c8" stroke-width="3" fill="none"/></svg>`;
+}
+
+/* ---------- card pool (all original) ---------- */
+const CARDS = {
+  sprite:  {name:'Bamboo Sprite',   cost:1, type:'minion', atk:2, hp:1, art:'sprite',  text:''},
+  fox:     {name:'Ember Fox',       cost:2, type:'minion', atk:3, hp:2, art:'fox',     kw:'Rush', text:'Can attack at once.'},
+  wisp:    {name:'Lantern Wisp',    cost:2, type:'minion', atk:2, hp:3, art:'wisp',    text:'On play: draw a card.', onPlay:'draw1'},
+  cat:     {name:'Shadow Cat',      cost:3, type:'minion', atk:4, hp:2, art:'cat',     kw:'Rush', text:'Can attack at once.'},
+  crane:   {name:'Mist Crane',      cost:3, type:'minion', atk:3, hp:3, art:'crane',   text:'On play: draw a card.', onPlay:'draw1'},
+  tortoise:{name:'Stone Tortoise',  cost:3, type:'minion', atk:2, hp:6, art:'tortoise',kw:'Guard', text:'Enemies must attack this first.'},
+  owl:     {name:'Archive Owl',     cost:4, type:'minion', atk:3, hp:4, art:'owl',     text:'On play: draw 2 cards.', onPlay:'draw2'},
+  rabbit:  {name:'Moon Rabbit',     cost:4, type:'minion', atk:4, hp:4, art:'rabbit',  text:'On play: restore 4 health.', onPlay:'heal4'},
+  guardian:{name:'Sakura Guardian', cost:4, type:'minion', atk:3, hp:7, art:'guardian',kw:'Guard', text:'Enemies must attack this first.'},
+  serpent: {name:'River Serpent',   cost:5, type:'minion', atk:6, hp:5, art:'serpent', text:''},
+  drummer: {name:'Thunder Drummer', cost:5, type:'minion', atk:4, hp:5, art:'drum',    text:'On play: deal 2 to all enemy spirits.', onPlay:'pingAll2'},
+  kirin:   {name:'Storm Kirin',     cost:7, type:'minion', atk:8, hp:7, art:'kirin',   kw:'Rush', text:'Can attack at once.'},
+  bolt:    {name:'Foxfire Bolt',    cost:2, type:'spell', art:'bolt',    text:'Deal 3 damage to any target.', spell:'damage3', targeted:true},
+  rain:    {name:'Healing Rain',    cost:2, type:'spell', art:'rain',    text:'Restore 6 health to your hero.', spell:'heal6'},
+  wind:    {name:'Second Wind',     cost:2, type:'spell', art:'wind',    text:'Draw 2 cards.', spell:'draw2'},
+  blessing:{name:'Ironwood Blessing',cost:2,type:'spell', art:'blessing',text:'Give a friendly spirit +2/+2.', spell:'buff22', targeted:'friendly'},
+  frost:   {name:'Frostbind',       cost:3, type:'spell', art:'frost',   text:'Freeze an enemy spirit for a turn.', spell:'freeze', targeted:'enemy'},
+  starfall:{name:'Starfall',        cost:6, type:'spell', art:'starfall',text:'Deal 3 damage to all enemy spirits.', spell:'aoe3'}
+};
+const DECKLIST = ['sprite','sprite','fox','fox','wisp','wisp','cat','crane','crane','tortoise','tortoise',
+  'owl','rabbit','guardian','guardian','serpent','drummer','kirin',
+  'bolt','bolt','rain','wind','wind','blessing','frost','starfall'];
+
+
+/* ---------- game state ---------- */
+const $ = s => document.querySelector(s);
+let uid = 1;
+let S = null;          // whole game state
+let selected = null;   // selected attacker minion uid, or {spell:handIndex}, or 'power'
+let busy = false;      // true while animations / AI turn run
+let stats = { turns:0, played:0, dealt:0 };
+
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function makeSide(who){
+  return { who, hp:30, maxHp:30, energy:0, maxEnergy:0,
+           deck: shuffle(DECKLIST.slice()), hand:[], board:[], fatigue:0, powerUsed:false };
+}
+function newGame(){
+  S = { player: makeSide('yuki'), enemy: makeSide('kage'), turn:'player', over:false };
+  stats = { turns:1, played:0, dealt:0 };
+  selected = null; busy = false;
+  draw(S.player,3); draw(S.enemy,4);
+  startTurn(S.player, true);
+  log('The duel begins under the harvest moon.');
+  render();
+}
+function draw(side,n){
+  for(let i=0;i<n;i++){
+    if(side.deck.length===0){ side.fatigue++; hurtHero(side, side.fatigue, null); log(`${nameOf(side)} is out of cards and takes ${side.fatigue} fatigue.`); }
+    else if(side.hand.length<8) side.hand.push(side.deck.pop());
+  }
+}
+function nameOf(side){ return side.who==='yuki' ? 'Yuki' : 'Kage'; }
+function foeOf(side){ return side===S.player ? S.enemy : S.player; }
+
+function startTurn(side, first){
+  side.maxEnergy = Math.min(10, side.maxEnergy+1);
+  side.energy = side.maxEnergy;
+  side.powerUsed = false;
+  side.board.forEach(m=>{ m.canAttack = !m.frozen; if(m.frozen) m.frozen=false; });
+  if(!first) draw(side,1);
+  S.turn = side===S.player ? 'player' : 'enemy';
+  if(side===S.player) stats.turns++;
+}
+
+/* ---------- combat helpers ---------- */
+function summon(side, key){
+  const c = CARDS[key];
+  const m = { uid:uid++, key, name:c.name, atk:c.atk, hp:c.hp, maxHp:c.hp,
+              kw:c.kw||'', art:c.art, text:c.text, canAttack:c.kw==='Rush', frozen:false };
+  side.board.push(m);
+  if(c.onPlay) applyOnPlay(side, c.onPlay);
+  return m;
+}
+function applyOnPlay(side, effect){
+  const foe = foeOf(side);
+  if(effect==='draw1') draw(side,1);
+  if(effect==='draw2') draw(side,2);
+  if(effect==='heal4') healHero(side,4);
+  if(effect==='pingAll2') foe.board.slice().forEach(m=>hurtMinion(foe,m,2));
+  sweepDead();
+}
+function healHero(side,n){ side.hp = Math.min(side.maxHp, side.hp+n); floatOn(heroEl(side), '+'+n, '#8fe6a8'); }
+function hurtHero(side,n,from){
+  side.hp -= n;
+  if(from===S.player) stats.dealt += n;
+  floatOn(heroEl(side), '-'+n, '#ff8a6e');
+  checkEnd();
+}
+function hurtMinion(owner,m,n){
+  m.hp -= n;
+  const el = minionEl(m.uid);
+  if(el){ el.classList.add('shake'); floatOn(el,'-'+n,'#ff8a6e'); }
+}
+function sweepDead(){
+  [S.player,S.enemy].forEach(side=>{
+    side.board.filter(m=>m.hp<=0).forEach(m=>{
+      const el = minionEl(m.uid); if(el) el.classList.add('dying');
+      log(`${m.name} fades into foxfire.`);
+    });
+    side.board = side.board.filter(m=>m.hp>0);
+  });
+}
+function attack(side, m, target){ // target: minion object or 'hero'
+  const foe = foeOf(side);
+  m.canAttack = false;
+  if(target==='hero'){ hurtHero(foe, m.atk, side); log(`${m.name} strikes ${nameOf(foe)} for ${m.atk}.`); }
+  else {
+    hurtMinion(foe, target, m.atk);
+    hurtMinion(side, m, target.atk);
+    log(`${m.name} trades blows with ${target.name}.`);
+  }
+  sweepDead(); checkEnd();
+}
+function checkEnd(){
+  if(S.over) return;
+  if(S.enemy.hp<=0) endGame(true);
+  else if(S.player.hp<=0) endGame(false);
+}
+function endGame(won){
+  S.over = true; busy = true;
+  setTimeout(()=>{
+    $('#endicon').textContent = won ? '🦊' : '🌑';
+    const w = $('#endword'); w.textContent = won ? 'VICTORY' : 'DEFEAT';
+    w.className = 'endword ' + (won?'win':'lose');
+    $('#endsub').textContent = won
+      ? 'The foxfire shrine glows bright once more.'
+      : 'Kage slips away with the shrine light… this time.';
+    $('#endstats').innerHTML =
+      `Turns fought: <b>${stats.turns}</b> · Cards played: <b>${stats.played}</b><br>` +
+      `Damage dealt to Kage: <b>${stats.dealt}</b> · Your health: <b>${Math.max(0,S.player.hp)}</b>`;
+    $('#endscreen').classList.add('show');
+  }, 900);
+}
+
+/* ---------- playing cards ---------- */
+function playFromHand(side, idx, target){
+  const key = side.hand[idx], c = CARDS[key];
+  if(c.cost > side.energy) return false;
+  if(c.type==='minion' && side.board.length>=5) return false;
+  side.energy -= c.cost;
+  side.hand.splice(idx,1);
+  if(side===S.player) stats.played++;
+  if(c.type==='minion'){ summon(side,key); log(`${nameOf(side)} summons ${c.name}.`); }
+  else castSpell(side,c,target);
+  sweepDead(); checkEnd();
+  return true;
+}
+function castSpell(side,c,target){
+  const foe = foeOf(side);
+  log(`${nameOf(side)} casts ${c.name}.`);
+  switch(c.spell){
+    case 'damage3':
+      if(target==='hero') hurtHero(foe,3,side);
+      else if(target) hurtMinion(foe,target,3);
+      break;
+    case 'heal6': healHero(side,6); break;
+    case 'draw2': draw(side,2); break;
+    case 'buff22': if(target){ target.atk+=2; target.hp+=2; target.maxHp+=2; floatOn(minionEl(target.uid),'+2/+2','#8fe6a8'); } break;
+    case 'freeze': if(target){ target.frozen=true; target.canAttack=false; } break;
+    case 'aoe3': foe.board.slice().forEach(m=>hurtMinion(foe,m,3)); break;
+  }
+}
+function useHeroPower(side, target){
+  if(side.powerUsed || side.energy<2) return false;
+  side.energy -= 2; side.powerUsed = true;
+  const foe = foeOf(side);
+  log(`${nameOf(side)} calls a foxfire spark.`);
+  if(target==='hero') hurtHero(foe,1,side);
+  else if(target) hurtMinion(foe,target,1);
+  sweepDead(); checkEnd();
+  return true;
+}
+
+/* ---------- rendering ---------- */
+function heroEl(side){ return document.querySelector(`.hero[data-who="${side.who}"]`); }
+function minionEl(id){ return document.querySelector(`.minion[data-uid="${id}"]`); }
+function floatOn(el, text, color){
+  if(!el) return;
+  const r = el.getBoundingClientRect();
+  const d = document.createElement('div');
+  d.className='floatnum'; d.textContent=text; d.style.color=color;
+  d.style.left=(r.left+r.width/2-16)+'px'; d.style.top=(r.top+6)+'px';
+  document.body.appendChild(d); setTimeout(()=>d.remove(),1000);
+}
+const logLines = [];
+function log(msg){ logLines.push(msg); if(logLines.length>7) logLines.shift();
+  $('#log').innerHTML = logLines.map(l=>`<div>${l}</div>`).join(''); }
+function banner(text){
+  const b=$('#banner'); b.textContent=text; b.classList.add('show');
+  setTimeout(()=>b.classList.remove('show'),1100);
+}
+function orbs(side){
+  let h='<div class="energy" title="Energy">';
+  for(let i=0;i<side.maxEnergy;i++) h+=`<div class="orb ${i<side.energy?'full':''}"></div>`;
+  return h+`<span style="margin-left:5px;font-weight:bold;color:#bfe9ff">${side.energy}/${side.maxEnergy}</span></div>`;
+}
+function heroHTML(side, isPlayer){
+  const title = isPlayer ? 'Keeper of the Foxfire Shrine' : 'The Shadow Fox';
+  const canTarget = isTargetableHero(side);
+  return `<div class="hero ${canTarget?'targetable':''}" data-who="${side.who}">
+    <div class="portrait">${portrait(side.who)}</div>
+    <div><div class="hname">${nameOf(side)} ${isPlayer?'(you)':''}</div>
+    <div class="htitle">${title}</div>
+    <div class="hpbar"><div class="hpfill" style="width:${Math.max(0,side.hp/side.maxHp*100)}%"></div></div>
+    <div class="hpnum">❤ ${side.hp} / ${side.maxHp} health</div></div>
+    ${orbs(side)}</div>`;
+}
+function cardHTML(c, extra){
+  const stats = c.type==='minion'
+    ? `<div class="atk" title="Attack">${c.atk}</div><div class="hp ${extra&&extra.hurt?'hurt':''}" title="Health">${c.hp}</div>` : '';
+  return `<div class="cost" title="Energy cost">${c.cost}</div>
+    <div class="art">${art(c.art)}</div>
+    <div class="cname">${c.name}</div>
+    ${c.kw?`<div class="kw">${c.kw}</div>`:''}
+    <div class="ctext">${c.text||''}</div>${stats}`;
+}
+function minionHTML(m, side){
+  const mine = side===S.player && S.turn==='player' && !busy && !S.over;
+  const cls = ['card','minion'];
+  if(m.kw==='Guard') cls.push('guard');
+  if(m.frozen) cls.push('frozen');
+  if(mine && m.canAttack && selected!==m.uid) cls.push('can-attack');
+  if(mine && !m.canAttack && !m.frozen) cls.push('sleeping');
+  if(selected===m.uid) cls.push('selected');
+  if(isTargetableMinion(side,m)) cls.push('targetable');
+  return `<div class="${cls.join(' ')}" data-uid="${m.uid}" data-side="${side.who}">
+    ${cardHTML({cost:CARDS[m.key].cost, name:m.name, art:m.art, kw:m.kw, text:m.text, type:'minion', atk:m.atk, hp:m.hp},{hurt:m.hp<m.maxHp})}
+  </div>`;
+}
+function isTargetableHero(side){
+  if(busy||S.over||S.turn!=='player') return false;
+  if(typeof selected==='number') return side===S.enemy && !S.enemy.board.some(m=>m.kw==='Guard');
+  if(selected && selected.spell!==undefined){
+    const c=CARDS[S.player.hand[selected.spell]];
+    return c && c.spell==='damage3' && side===S.enemy;
+  }
+  if(selected==='power') return side===S.enemy;
+  return false;
+}
+function isTargetableMinion(side,m){
+  if(busy||S.over||S.turn!=='player') return false;
+  if(typeof selected==='number'){
+    if(side!==S.enemy) return false;
+    const guards=S.enemy.board.filter(x=>x.kw==='Guard');
+    return guards.length===0 || m.kw==='Guard';
+  }
+  if(selected && selected.spell!==undefined){
+    const c=CARDS[S.player.hand[selected.spell]];
+    if(!c) return false;
+    if(c.spell==='damage3') return side===S.enemy;
+    if(c.spell==='freeze') return side===S.enemy;
+    if(c.spell==='buff22') return side===S.player;
+  }
+  if(selected==='power') return side===S.enemy;
+  return false;
+}
+function render(){
+  if(!S) return;
+  $('#enemyrow').innerHTML = heroHTML(S.enemy,false) +
+    `<div id="enemyhand">${S.enemy.hand.map(()=>'<div class="cardback"></div>').join('')}</div>` +
+    `<div class="deckinfo">Kage's deck<br><b>${S.enemy.deck.length}</b> cards · hand <b>${S.enemy.hand.length}</b></div>`;
+  $('#playerrow').innerHTML = heroHTML(S.player,true) +
+    `<button id="heropower" ${S.turn!=='player'||busy||S.player.powerUsed||S.player.energy<2||S.over?'disabled':''}>
+       <span class="pw-name">Foxfire Spark</span><span class="pw-cost">◆ 2</span>
+       <span class="pw-desc">Deal 1 damage</span></button>` +
+    `<div class="deckinfo">Your deck<br><b>${S.player.deck.length}</b> cards</div>`;
+  $('#enemyboard').innerHTML = '<span class="board-label">Kage\'s board</span>' +
+    S.enemy.board.map(m=>minionHTML(m,S.enemy)).join('');
+  $('#playerboard').innerHTML = '<span class="board-label">Your board</span>' +
+    S.player.board.map(m=>minionHTML(m,S.player)).join('');
+  const n=S.player.hand.length, mid=(n-1)/2;
+  $('#hand').innerHTML = S.player.hand.map((key,i)=>{
+    const c=CARDS[key];
+    const rot=(i-mid)*4.2, lift=Math.abs(i-mid)*7;
+    const afford = c.cost<=S.player.energy && S.turn==='player' && !busy && !S.over;
+    return `<div class="card ${c.type==='spell'?'spell':''} ${afford?'':'unaffordable'}" data-hand="${i}"
+      style="transform:rotate(${rot}deg) translateY(${lift}px); z-index:${10+i}">
+      <div class="key">${i+1}</div>${cardHTML(c)}</div>`;
+  }).join('');
+  $('#turninfo').textContent = S.over ? 'The duel is decided'
+    : S.turn==='player' ? `Your turn · round ${stats.turns}` : 'Kage is plotting…';
+  const et=$('#endturn');
+  et.disabled = S.turn!=='player'||busy||S.over;
+  et.classList.toggle('ready', !et.disabled && !S.player.hand.some(k=>CARDS[k].cost<=S.player.energy)
+    && !S.player.board.some(m=>m.canAttack));
+  bindClicks();
+}
+
+/* ---------- player interaction ---------- */
+function bindClicks(){
+  document.querySelectorAll('#hand .card').forEach(el=>{
+    el.onclick = ()=>onHandCard(+el.dataset.hand);
+  });
+  document.querySelectorAll('.minion').forEach(el=>{
+    el.onclick = ()=>onMinion(+el.dataset.uid, el.dataset.side);
+  });
+  document.querySelectorAll('.hero').forEach(el=>{
+    el.onclick = ()=>onHero(el.dataset.who);
+  });
+  const hp=$('#heropower');
+  if(hp) hp.onclick = ()=>{
+    if(busy||S.turn!=='player'||S.over) return;
+    selected = selected==='power' ? null : 'power';
+    render();
+  };
+}
+function onHandCard(idx){
+  if(busy||S.turn!=='player'||S.over) return;
+  const c = CARDS[S.player.hand[idx]];
+  if(!c || c.cost>S.player.energy) return;
+  if(c.type==='minion'){
+    if(S.player.board.length>=5){ banner('Board is full'); return; }
+    selected=null; playFromHand(S.player,idx); render();
+  } else if(c.targeted){
+    if(c.targeted==='friendly' && S.player.board.length===0){ banner('No friendly spirit'); return; }
+    if(c.targeted==='enemy' && S.enemy.board.length===0){ banner('No enemy spirit'); return; }
+    selected = (selected && selected.spell===idx) ? null : {spell:idx};
+    render();
+  } else {
+    selected=null; playFromHand(S.player,idx); render();
+  }
+}
+function resolveTarget(target){ // target: enemy minion, friendly minion, or 'hero'
+  if(typeof selected==='number'){
+    const m=S.player.board.find(x=>x.uid===selected);
+    selected=null;
+    if(m && m.canAttack) attack(S.player,m,target);
+  } else if(selected && selected.spell!==undefined){
+    const idx=selected.spell; selected=null;
+    playFromHand(S.player,idx,target);
+  } else if(selected==='power'){
+    selected=null; useHeroPower(S.player,target);
+  }
+  render();
+}
+function onMinion(id, sideWho){
+  if(busy||S.turn!=='player'||S.over) return;
+  const side = sideWho==='yuki' ? S.player : S.enemy;
+  const m = side.board.find(x=>x.uid===id);
+  if(!m) return;
+  if(side===S.player && selected===null && m.canAttack){ selected=id; render(); return; }
+  if(side===S.player && selected===id){ selected=null; render(); return; }
+  if(isTargetableMinion(side,m)) resolveTarget(m);
+}
+function onHero(who){
+  if(busy||S.turn!=='player'||S.over) return;
+  const side = who==='yuki' ? S.player : S.enemy;
+  if(isTargetableHero(side)) resolveTarget('hero');
+}
+function endPlayerTurn(){
+  if(busy||S.turn!=='player'||S.over) return;
+  selected=null; busy=true; render();
+  banner("Kage's Turn");
+  setTimeout(()=>{ startTurn(S.enemy); render(); aiTurn(); }, 650);
+}
+document.addEventListener('keydown', e=>{
+  if($('#titlescreen').classList.contains('show')){
+    if(e.key==='Enter'||e.key===' ') startDuel();
+    return;
+  }
+  if($('#endscreen').classList.contains('show')){
+    if(e.key==='Enter') restart();
+    return;
+  }
+  if(e.key>='1' && e.key<='8') onHandCard(+e.key-1);
+  else if(e.key==='e'||e.key==='E'||e.key==='Enter') endPlayerTurn();
+  else if(e.key==='h'||e.key==='H'){ const hp=$('#heropower'); if(hp&&!hp.disabled) hp.click(); }
+  else if(e.key==='Escape'){ selected=null; render(); }
+});
+
+/* ---------- Kage, the shadow-fox AI ---------- */
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+async function aiTurn(){
+  const me=S.enemy, foe=S.player;
+  await sleep(550);
+  // 1) play cards: biggest affordable first, spells with judgement
+  let guard=0;
+  while(!S.over && guard++<12){
+    const idx = aiPickCard(me, foe);
+    if(idx<0) break;
+    const c=CARDS[me.hand[idx]];
+    let target=null;
+    if(c.spell==='damage3'){
+      const threat=foe.board.filter(m=>m.hp<=3).sort((a,b)=>b.atk-a.atk)[0];
+      target = foe.hp<=3 ? 'hero' : (threat || 'hero');
+    } else if(c.spell==='freeze'){
+      target = foe.board.slice().sort((a,b)=>b.atk-a.atk)[0];
+      if(!target) break;
+    } else if(c.spell==='buff22'){
+      target = me.board.slice().sort((a,b)=>b.hp-a.hp)[0];
+      if(!target) break;
+    }
+    if(!playFromHand(me,idx,target)) break;
+    render(); await sleep(620);
+  }
+  // 2) hero power if spare energy
+  if(!S.over && me.energy>=2 && !me.powerUsed){
+    const kill=foe.board.find(m=>m.hp===1);
+    useHeroPower(me, kill || 'hero');
+    render(); await sleep(520);
+  }
+  // 3) attacks: lethal first, then favourable trades, then face
+  for(const m of me.board.slice()){
+    if(S.over) break;
+    if(!m.canAttack || m.hp<=0) continue;
+    const guards=foe.board.filter(x=>x.kw==='Guard');
+    const pool = guards.length?guards:foe.board;
+    let target=null;
+    const faceDamage = me.board.filter(x=>x.canAttack).reduce((s,x)=>s+x.atk,0);
+    if(guards.length===0 && faceDamage>=foe.hp) target='hero';
+    else {
+      const goodTrade = pool.filter(t=>t.hp<=m.atk && (t.atk>=3 || m.hp>t.atk))
+                            .sort((a,b)=>b.atk-a.atk)[0];
+      target = goodTrade || (guards.length?guards[0]:'hero');
+    }
+    attack(me,m,target);
+    render(); await sleep(640);
+  }
+  if(S.over) return;
+  busy=false;
+  startTurn(S.player);
+  banner('Your Turn');
+  render();
+}
+function aiPickCard(me, foe){
+  let best=-1, bestScore=-1;
+  me.hand.forEach((key,i)=>{
+    const c=CARDS[key];
+    if(c.cost>me.energy) return;
+    let score=c.cost*2;
+    if(c.type==='minion'){ if(me.board.length>=5) return; score+=c.atk+c.hp; }
+    else {
+      if(c.spell==='heal6' && me.hp>22) return;
+      if(c.spell==='aoe3' && foe.board.length<2) return;
+      if(c.spell==='freeze' && !foe.board.some(m=>m.atk>=4)) return;
+      if(c.spell==='buff22' && me.board.length===0) return;
+      score+=4;
+    }
+    if(score>bestScore){ bestScore=score; best=i; }
+  });
+  return best;
+}
+
+/* ---------- screens / boot ---------- */
+function startDuel(){
+  $('#titlescreen').classList.remove('show');
+  $('#endscreen').classList.remove('show');
+  newGame(); banner('Your Turn');
+}
+function restart(){ startDuel(); }
+$('#startbtn').onclick = startDuel;
+$('#againbtn').onclick = restart;
+$('#endturn').onclick = endPlayerTurn;
+
+// starfield
+(function(){
+  const box=$('#stars'); let h='';
+  for(let i=0;i<110;i++){
+    const s=(Math.random()*2+1).toFixed(1);
+    h+=`<div class="star" style="left:${Math.random()*100}%;top:${Math.random()*70}%;width:${s}px;height:${s}px;animation-delay:${(Math.random()*3).toFixed(1)}s"></div>`;
+  }
+  box.innerHTML=h;
+})();
+
+/* Demo states for screenshots / quick testing: ?screen=title|battle|victory|defeat
+   These build a real mid-game position through the same rules code. */
+function demoBattle(){
+  newGame();
+  const P=S.player, E=S.enemy;
+  P.maxEnergy=6; P.energy=4; P.hp=24; E.maxEnergy=6; E.energy=0; E.hp=19;
+  P.hand=['kirin','bolt','guardian','wind'];
+  E.hand=['cat','frost','serpent'];
+  P.board=[]; E.board=[];
+  summon(P,'fox'); summon(P,'guardian'); summon(P,'crane');
+  P.board.forEach(m=>m.canAttack=true);
+  summon(E,'tortoise'); summon(E,'cat'); summon(E,'wisp');
+  E.board[1].hp=1;
+  S.turn='player'; busy=false; selected=null;
+  stats={turns:6,played:9,dealt:11};
+  log('Ember Fox strikes Kage for 3.');
+  log('Kage summons Stone Tortoise.');
+  render();
+}
+(function boot(){
+  const q=new URLSearchParams(location.search).get('screen');
+  if(q==='battle'){ demoBattle(); }
+  else if(q==='victory'||q==='defeat'){
+    demoBattle();
+    if(q==='victory'){ S.enemy.hp=0; stats.dealt=30; }
+    else { S.player.hp=0; }
+    S.over=true; busy=true; render();
+    $('#endicon').textContent = q==='victory'?'🦊':'🌑';
+    const w=$('#endword');
+    w.textContent = q==='victory'?'VICTORY':'DEFEAT';
+    w.className='endword '+(q==='victory'?'win':'lose');
+    $('#endsub').textContent = q==='victory'
+      ? 'The foxfire shrine glows bright once more.'
+      : 'Kage slips away with the shrine light… this time.';
+    $('#endstats').innerHTML =
+      `Turns fought: <b>${stats.turns}</b> · Cards played: <b>${stats.played}</b><br>` +
+      `Damage dealt to Kage: <b>${stats.dealt}</b> · Your health: <b>${Math.max(0,S.player.hp)}</b>`;
+    $('#endscreen').classList.add('show');
+  }
+  else { newGame(); $('#titlescreen').classList.add('show'); }
+})();
+
+</script>
+</body>
+</html>
