@@ -360,7 +360,8 @@ function makeSide(who){
 }
 function newGame(){
   S = { player: makeSide('yuki'), enemy: makeSide('kage'), turn:'player', over:false };
-  stats = { turns:1, played:0, dealt:0 };
+  stats = { turns:0, played:0, dealt:0 };
+  logLines.length = 0;
   selected = null; busy = false;
   draw(S.player,3); draw(S.enemy,4);
   startTurn(S.player, true);
